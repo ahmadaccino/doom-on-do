@@ -1,0 +1,10 @@
+node_modules/
+.wrangler/
+.env*
+.dev.vars*
+!/.dev.vars.example
+doom.wasm
+*.log
+player.mjs
+ui/compiled.css
+ui/render.cjs

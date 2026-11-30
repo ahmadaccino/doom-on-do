@@ -7,7 +7,17 @@ import {probe} from "./logic.mjs";
 import {gameProof,startGame} from "./game.mjs";
 import {html as baseline} from "./player.mjs";
 import {client} from "./stream-player.mjs";
-const html=baseline.replace("DOOM on the edge","DOOM on Linux at the edge").replace("DOOM on the edge","DOOM on Linux at the edge").replace("Cloudflare Durable Object","Unkernel Linux · Cloudflare Durable Object").replace("</nav><div class=\"keys\"", "</nav><p style=\"margin-top:10px\">WASD to move and strafe. Click the game to fire.</p><div class=\"keys\"").replace(/<script>[\s\S]*?<\/script>/,"<script>"+client+"</script>");
+// Keep game state announced for screen readers, without a visible badge.
+const statusRegion='<span id="status" role="status" style="position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;border:0">Ready</span>';
+const html=baseline
+  .replace(/DOOM on the edge/g,"DOOM on Linux at the edge")
+  .replace("Cloudflare Durable Object","Unkernel Linux · Cloudflare Durable Object")
+  .replace(/(<header class="masthead"><div>[\s\S]*?<\/div>)[\s\S]*?<\/header>/,
+    (_,title)=>title+statusRegion+"</header>")
+  .replace(/<footer class="credits">[\s\S]*?<\/footer>/,
+    '<footer class="credits"><a href="https://github.com/ahmadaccino/doom-on-do">Source</a></footer>')
+  .replace('</nav><div class="keys"', '</nav><p style="margin-top:10px">WASD to move and strafe. Click the game to fire.</p><div class="keys"')
+  .replace(/<script>[\s\S]*?<\/script>/,()=>"<script>"+client+"</script>");
 const keys={u:103,d:108,l:105,r:106,a:30,s:32,f:29,o:57,y:42,m:1,e:28};
 const acceptInput=(session,value)=>{
  const next=new Set(value);

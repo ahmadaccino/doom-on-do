@@ -1,0 +1,7 @@
+{
+  "dependencies": {
+    "esbuild": "^0.28.2",
+    "unkernel": "^0.3.0-261129-61519ce",
+    "wrangler": "^4.169.1"
+  }
+}

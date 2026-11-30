@@ -2,6 +2,8 @@
 
 Two ways to run DOOM on Cloudflare without a container: boot Linux and launch a normal game executable, or run the original direct-Wasm port.
 
+![ARM64 Linux DOOM gameplay streamed from a Cloudflare Durable Object](docs/linux-doom.webp)
+
 ## How the Linux build works
 
 **The game is an ARM64 Linux executable. The kernel runs as WebAssembly; the game is not compiled to Wasm.** A Cloudflare Durable Object boots [Unkernel](https://github.com/pithings/unkernel) and runs the game inside that Linux guest. There is no Cloudflare Container, and the browser never executes DOOM.

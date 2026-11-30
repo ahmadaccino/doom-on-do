@@ -7,8 +7,13 @@ import {probe} from "./logic.mjs";
 import {gameProof,startGame} from "./game.mjs";
 import {html as baseline} from "./player.mjs";
 import {client} from "./stream-player.mjs";
-const html=baseline.replace("DOOM on the edge","DOOM on Linux at the edge").replace("DOOM on the edge","DOOM on Linux at the edge").replace("Cloudflare Durable Object","Unkernel Linux · Cloudflare Durable Object").replace(/<script>[\s\S]*?<\/script>/,"<script>"+client+"</script>");
+const html=baseline.replace("DOOM on the edge","DOOM on Linux at the edge").replace("DOOM on the edge","DOOM on Linux at the edge").replace("Cloudflare Durable Object","Unkernel Linux · Cloudflare Durable Object").replace("</nav><div class=\"keys\"", "</nav><p style=\"margin-top:10px\">WASD to move and strafe. Click the game to fire.</p><div class=\"keys\"").replace(/<script>[\s\S]*?<\/script>/,"<script>"+client+"</script>");
 const keys={u:103,d:108,l:105,r:106,a:30,s:32,f:29,o:57,y:42,m:1,e:28};
+const acceptInput=(session,value)=>{
+ const next=new Set(value);
+ for(const k of next)if(!session.next.has(k))session.pressed.add(k);
+ session.next=next;
+};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const headers={"cache-control":"no-store","x-content-type-options":"nosniff","referrer-policy":"no-referrer"};
 const elf=()=>new Uint8Array(elfData),wad=()=>new Uint8Array(wadData);
@@ -16,7 +21,7 @@ export class LinuxProof extends DurableObject {
  async fetch(req){
   const p=new URL(req.url).pathname;
   try{
-   if(p==="/input"){if(!this.session)return new Response(null,{status:409});const x=req.headers.get("x-held")||"";if(!/^[udlrasfoyme]{0,11}$/.test(x))return new Response(null,{status:400});this.session.next=new Set(x);return new Response(null,{status:204,headers});}
+   if(p==="/input"){if(!this.session)return new Response(null,{status:409});const x=req.headers.get("x-held")||"";if(!/^[udlrasfoyme]{0,11}$/.test(x))return new Response(null,{status:400});acceptInput(this.session,x);return new Response(null,{status:204,headers});}
    if(this.session)return new Response("Another guest is running",{status:409,headers});
    if(p==="/proof")return Response.json(await probe(kernel,jspi),{headers});
    if(p==="/game-proof"){const {frame,...meta}=await gameProof(kernel,elf(),wad());return Response.json(meta,{headers});}
@@ -24,8 +29,8 @@ export class LinuxProof extends DurableObject {
     if(req.headers.get("upgrade")?.toLowerCase()!=="websocket")return new Response(null,{status:426});
     const pair=new WebSocketPair(), client=pair[0], server=pair[1];
     server.accept();
-    const session={next:new Set(),held:new Set(),cancelled:false};this.session=session;
-    server.addEventListener("message",e=>{if(typeof e.data==="string"&&/^[udlrasfoyme]{0,11}$/.test(e.data))session.next=new Set(e.data);});
+    const session={next:new Set(),held:new Set(),pressed:new Set(),cancelled:false};this.session=session;
+    server.addEventListener("message",e=>{if(typeof e.data==="string"&&/^[udlrasfoyme]{0,11}$/.test(e.data))acceptInput(session,e.data);});
     server.addEventListener("close",()=>{session.cancelled=true;});
     server.addEventListener("error",()=>{session.cancelled=true;});
     const socketWriter={write:async packet=>{if(server.readyState!==1)throw Error("Socket closed");server.send(packet);},close:async()=>{if(server.readyState===1)server.close(1000,"Guest session ended");},abort:async()=>{if(server.readyState===1)server.close(1011,"Guest could not continue");}};
@@ -33,7 +38,7 @@ export class LinuxProof extends DurableObject {
     return new Response(null,{status:101,webSocket:client,headers:{"Sec-WebSocket-Protocol":"doom-v1"}});
    }
    if(p!=="/play")return new Response(null,{status:404,headers});
-   const session={next:new Set(),held:new Set(),cancelled:false};this.session=session;
+   const session={next:new Set(),held:new Set(),pressed:new Set(),cancelled:false};this.session=session;
    const {readable,writable}=new TransformStream();const w=writable.getWriter();
    this.ctx.waitUntil(this.stream(session,w));
    return new Response(readable,{headers:{...headers,"content-type":"application/octet-stream","x-doom-runtime":"arm64-linux-unkernel","x-content-type-options":"nosniff"}});
@@ -46,9 +51,11 @@ export class LinuxProof extends DurableObject {
      ({vm,pulse}=await startGame(kernel,elf(),wad()));
      const until=Date.now()+180_000;let seq=0;
      while(Date.now()<until&&!s.cancelled){
-       for(const k of s.held)if(!s.next.has(k))vm.evdev.key(keys[k],false);
-       for(const k of s.next)if(!s.held.has(k))vm.evdev.key(keys[k],true);
-       s.held=new Set(s.next);
+       const desired=new Set([...s.next,...s.pressed]);
+       s.pressed.clear();
+       for(const k of s.held)if(!desired.has(k))vm.evdev.key(keys[k],false);
+       for(const k of desired)if(!s.held.has(k))vm.evdev.key(keys[k],true);
+       s.held=desired;
        await pulse(75);
        const f=vm.frame();
        if(f?.width===320&&f?.height===200){
